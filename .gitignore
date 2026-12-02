@@ -28,6 +28,7 @@ pnpm-debug.log*
 .DS_Store
 .idea/
 .vscode/
+.claude/
 
 # Never publish private documents: Astro copies public/ into the site.
 /public/docs/
@@ -38,3 +39,7 @@ pnpm-debug.log*
 # local SKT visual-agent configuration and private assets
 skt-visual-agent/config/local.json
 skt-visual-agent/private/
+
+# local agent instructions and private character references
+/AGENTS.md
+/visual-references/

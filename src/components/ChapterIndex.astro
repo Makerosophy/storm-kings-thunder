@@ -30,8 +30,8 @@ const { headings } = Astro.props;
 			</div>
 			<form method="dialog"><button type="submit" autofocus>Chiudi</button></form>
 		</header>
-		<p class="chapter-index__position" data-index-position>Inizio del capitolo</p>
-		<nav aria-label="Scene del capitolo">
+		<p class="chapter-index__position" data-index-position>Inizio dell’avventura</p>
+		<nav aria-label="Scene dell’avventura">
 			<ol>
 				{headings.map(({ depth, slug, text }) => (
 					<li class:list={{ nested: depth === 3 }}><a href={`#${slug}`}>{text}</a></li>
@@ -190,7 +190,7 @@ const { headings } = Astro.props;
 			const scene = scenes[active];
 			scene?.link.setAttribute('aria-current', 'location');
 			scene?.dialogLink?.setAttribute('aria-current', 'location');
-			if (position) position.textContent = scene ? `Ora leggi: ${scene.link.textContent}` : 'Inizio del capitolo';
+			if (position) position.textContent = scene ? `Ora leggi: ${scene.link.textContent}` : 'Inizio dell’avventura';
 			if (desktop.matches) reveal(scene?.link, true);
 		};
 

@@ -7,11 +7,11 @@ import Header from '../components/Header.astro';
 import { SITE_DESCRIPTION, SITE_TITLE } from '../consts';
 import { getCollection, render } from 'astro:content';
 import RisolutoriOg from '../assets/risolutori-social.webp';
+import { adventureTitles } from '../utils/adventure-titles';
 import { chapterCovers } from '../utils/chapter-covers';
+import { orderedAdventures } from '../utils/adventure-order';
 
-const posts = (await getCollection('blog'))
-	.filter(({ id }) => /^\d+-avventura$/.test(id))
-	.sort((a, b) => parseInt(a.id) - parseInt(b.id));
+const posts = orderedAdventures(await getCollection('blog'));
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const firstPost = posts[0];
@@ -22,9 +22,11 @@ const previews = await Promise.all(
 		const { headings } = await render(p);
 		const dateFromDesc = (p.data.description?.match(/\b\d{2}\/\d{2}\/\d{4}\b/) || [])[0];
 		const dateLabel = dateFromDesc || new Date(p.data.pubDate).toLocaleDateString('it-IT');
+		const { title, chapter } = adventureTitles(p.data, headings);
 		return {
 			id: p.id,
-			title: headings.find(({ depth }) => depth === 1)?.text ?? p.data.title,
+			title,
+			chapter,
 			num: parseInt(p.id),
 			dateLabel,
 			thumb: chapterCovers[p.id] ? `${base}images/sessions/${chapterCovers[p.id]}` : '',
@@ -69,6 +71,7 @@ const previews = await Promise.all(
 							<div class="card-copy">
 								<span class="num">Avventura {post.num}</span>
 								<h3 class="title">{post.title}</h3>
+								{post.chapter && post.chapter !== post.title && <span class="chapter">{post.chapter}</span>}
 								<span class="date">{post.dateLabel}</span>
 							</div>
 						</a>
@@ -181,6 +184,7 @@ const previews = await Promise.all(
 			.card-copy { display: grid; align-content: start; gap: 0.55rem; padding: clamp(1rem, 2vw, 1.5rem); }
 			.card .num { color: var(--gold); font-weight: 700; font-size: 0.85rem; }
 			.card .title { color: inherit; margin: 0; font-size: clamp(1.35rem, 1.1rem + 0.8vw, 2rem); }
+			.card .chapter { color: var(--muted-moonlight); font-size: 0.95rem; font-style: italic; }
 			.card .date { color: var(--muted-moonlight); font-size: 0.95rem; }
 
 			.prologue {

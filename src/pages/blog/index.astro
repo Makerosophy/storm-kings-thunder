@@ -3,30 +3,51 @@ import { getCollection, render } from 'astro:content';
 import BaseHead from '../../components/BaseHead.astro';
 import Footer from '../../components/Footer.astro';
 import Header from '../../components/Header.astro';
+import { adventureTitles } from '../../utils/adventure-titles';
+import { createNameIndex, sectionsAligned, splitSections } from '../../utils/archive-index';
 import { chapterCovers } from '../../utils/chapter-covers';
+import { orderedAdventures } from '../../utils/adventure-order';
 
-const pageDescription = 'Indice ricercabile delle avventure di Storm King\'s Thunder: capitoli, scene e luoghi chiave del diario dei Risolutori.';
-const rawPosts = (await getCollection('blog'))
-	.filter(({ id }) => /^\d+-avventura$/.test(id))
-	.sort((a, b) => parseInt(a.id) - parseInt(b.id));
+const pageDescription = 'Indice ricercabile delle avventure di Storm King\'s Thunder: cerca per avventura, capitolo della campagna, scena, personaggi e luoghi del diario dei Risolutori.';
+const rawPosts = orderedAdventures(await getCollection('blog'));
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const totalPosts = rawPosts.length;
+const totalPosts = new Set(rawPosts.map(({ id }) => parseInt(id))).size;
+
+// Nomi propri riconosciuti sull'intero diario (vedi src/utils/archive-index.ts).
+const namesIn = createNameIndex(rawPosts.map((entry) => entry.body ?? ''));
 
 const posts = await Promise.all(
 	rawPosts.map(async (entry) => {
 		const { headings } = await render(entry);
-		const mainHeading = headings.find(({ depth }) => depth === 1) ?? headings.find(({ depth }) => depth === 2);
+		const indexedHeadings = headings.filter(({ depth }) => depth <= 3);
+		const { preamble, sections: bodySections } = splitSections(entry.body ?? '');
+		const aligned = sectionsAligned(bodySections, indexedHeadings);
+		if (!aligned) {
+			console.warn(`[archivio] ${entry.id}: le intestazioni del testo non corrispondono a quelle generate; nomi citati non indicizzati per questa avventura.`);
+		}
+		const namesBySlug = new Map(aligned ? indexedHeadings.map(({ slug }, i) => [slug, namesIn(bodySections[i].text)]) : []);
+		const { title, chapter, hiddenHeadings } = adventureTitles(entry.data, headings);
+		// Stesse scene della pagina di lettura: titolo e capitolo sono in testata, non nell'elenco.
+		const hiddenSlugs = new Set(hiddenHeadings.map(({ slug }) => slug));
 		const sections = headings
-			.filter((h) => (h.depth === 1 || h.depth === 2 || h.depth === 3) && h.slug !== mainHeading?.slug && h.text.trim() !== entry.data.title.trim())
+			.filter((h) => (h.depth === 1 || h.depth === 2 || h.depth === 3) && !hiddenSlugs.has(h.slug) && h.text.trim() !== entry.data.title.trim())
 			.map(({ depth, slug, text }) => ({
 				depth,
 				slug,
 				text,
+				names: namesBySlug.get(slug) ?? [],
 				isChapter: /^(?:\d+°\s*)?Capitolo\s+\d+\b|^\d+°\s*Capitolo\b/i.test(text),
 			}));
-		return { entry, sections, chapterTitle: mainHeading?.text ?? entry.data.title };
+		// Nomi citati fuori dalle scene elencate (prologo, testo sotto il titolo del capitolo).
+		const sectionSlugs = new Set(sections.map(({ slug }) => slug));
+		const entryNames = aligned
+			? [...new Set([...namesIn(preamble), ...indexedHeadings.filter(({ slug }) => !sectionSlugs.has(slug)).flatMap(({ slug }) => namesBySlug.get(slug) ?? [])])]
+			: [];
+		const chapterMatch = chapter?.match(/Capitolo\s+(\d+)/i);
+		return { entry, sections, entryNames, title, chapter, chapterNumber: chapterMatch ? Number(chapterMatch[1]) : null };
 	})
 );
+const totalChapters = new Set(posts.map(({ chapterNumber }) => chapterNumber).filter((n) => n !== null)).size;
 const totalSections = posts.reduce((total, post) => total + post.sections.length, 0);
 const latestPost = rawPosts.at(-1);
 ---
@@ -305,9 +326,18 @@ const latestPost = rawPosts.at(-1);
 				color: rgb(var(--gray));
 			}
 
+			.scene-hint {
+				display: block;
+				padding: 0.15rem 0.7rem 0;
+				color: rgb(var(--gray));
+				font-size: 0.85rem;
+				font-style: italic;
+			}
+
 			.sections-details[hidden],
 			.sections-details summary[hidden],
-			.sections li[hidden] {
+			.sections li[hidden],
+			.scene-hint[hidden] {
 				display: none;
 			}
 
@@ -322,7 +352,7 @@ const latestPost = rawPosts.at(-1);
 				opacity: 1;
 			}
 
-			.toc[data-filtered] .sections a {
+			.sections [data-scene-match] > a {
 				display: flex;
 				justify-content: space-between;
 				align-items: center;
@@ -404,38 +434,41 @@ const latestPost = rawPosts.at(-1);
 					<div>
 						<p class="eyebrow">Archivio</p>
 						<h1>Indice delle avventure</h1>
-						<p>Cerca per numero di avventura, titolo o nome della scena.</p>
+						<p>Ogni avventura è una sessione di gioco; i capitoli raggruppano le avventure della campagna. Cerca «avventura 6», «capitolo 2», il nome di una scena o un personaggio o luogo citato.</p>
 					</div>
 				</div>
 				<div class="archive-tools" data-archive-tools>
 					<div class="search-field" hidden data-search-field>
 						<label for="archive-search">Cerca nell’archivio</label>
-						<input id="archive-search" type="search" placeholder="Numero, titolo o scena" autocomplete="off" data-archive-search />
+						<input id="archive-search" type="search" placeholder="Es. avventura 6, capitolo 2, Velrosa" autocomplete="off" data-archive-search />
 					</div>
 					<div class="archive-summary">
-						<span>{totalPosts} capitoli · {totalSections} scene in archivio</span>
-						{latestPost && <a href={`${base}blog/${latestPost.id}/`}>Ultimo capitolo</a>}
+						<span>{totalPosts} avventure · {totalChapters} capitoli · {totalSections} scene in archivio</span>
+						{latestPost && <a href={`${base}blog/${latestPost.id}/`}>Ultima avventura</a>}
 					</div>
 				</div>
 				<p class="filter-count" data-archive-count role="status"></p>
 				<ol class="toc" data-archive-list>
-					{posts.map(({ entry, sections, chapterTitle }) => (
-						<li data-archive-item data-number={parseInt(entry.id)} data-search={`${parseInt(entry.id)} ${entry.data.title} ${chapterTitle}`}>
+					{posts.map(({ entry, sections, entryNames, title, chapter, chapterNumber }) => (
+						<li data-archive-item data-number={parseInt(entry.id)} data-chapter={chapterNumber ?? ''} data-names={entryNames.join(' ')} data-search={`${parseInt(entry.id)} ${entry.data.title} ${title} ${(chapter ?? '').replace(/^Capitolo\s+\d+\s*[–-]?\s*/i, '')}`}>
 							<a class="toc-post" href={`${base}blog/${entry.id}/`}>
 								<span class="num"><span class="num-label">Avv.</span><span class="num-text">{String(parseInt(entry.id)).padStart(2, '0')}</span></span>
 								<span class="entry">
-									<span class="title">{chapterTitle}</span>
-									<span class="count">{sections.length} snodi narrativi</span>
+									<span class="title">{title}</span>
+									{chapter && chapter !== title && <span class="count">{chapter}</span>}
+									<span class="count">{sections.length} {sections.length === 1 ? 'scena' : 'scene'}</span>
 								</span>
 								{chapterCovers[entry.id] && <img class="cover" src={`${base}images/sessions/${chapterCovers[entry.id]}`} alt="" loading="lazy" decoding="async" />}
 							</a>
+							<span class="scene-hint entry-hint" hidden data-entry-hint></span>
 							{sections.length > 0 && (
 								<details class="sections-details">
 									<summary>Indice delle scene</summary>
 									<ul class="sections">
-										{sections.map(({ depth, slug, text, isChapter }) => (
-											<li class={`depth-${depth}${isChapter ? ' chapter-title' : ''}`} data-archive-scene>
+										{sections.map(({ depth, slug, text, names, isChapter }) => (
+											<li class={`depth-${depth}${isChapter ? ' chapter-title' : ''}`} data-archive-scene data-names={names.join(' ')}>
 												<a href={`${base}blog/${entry.id}/#${slug}`}>{text}</a>
+												<span class="scene-hint" hidden data-scene-hint></span>
 											</li>
 										))}
 									</ul>
@@ -444,65 +477,68 @@ const latestPost = rawPosts.at(-1);
 						</li>
 					))}
 				</ol>
-				<p class="empty-state" hidden data-archive-empty>Nessun capitolo trovato.</p>
+				<p class="empty-state" hidden data-archive-empty>Nessuna avventura trovata. La ricerca copre numero di avventura, capitolo, titoli delle scene e nomi propri citati nel testo.</p>
 			</section>
 		</main>
 		<Footer />
-		<script is:inline>
+		<script>
+			import { createTarget, hintText, searchArchive } from '../../utils/archive-search';
+
 			const search = document.querySelector('[data-archive-search]');
 			const list = document.querySelector('[data-archive-list]');
 			const count = document.querySelector('[data-archive-count]');
 			const empty = document.querySelector('[data-archive-empty]');
 
-			if (search instanceof HTMLInputElement) {
+			if (search instanceof HTMLInputElement && list && count && empty instanceof HTMLElement) {
 				search.closest('[data-search-field]')?.removeAttribute('hidden');
-				const normalize = (value) => value.toLocaleLowerCase('it-IT').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ');
-				const items = Array.from(list.querySelectorAll('[data-archive-item]'), (item) => ({
-					item,
-					number: Number(item.dataset.number),
-					text: normalize(item.dataset.search),
-					details: item.querySelector('details'),
-					summary: item.querySelector('summary'),
-					scenes: Array.from(item.querySelectorAll('[data-archive-scene]'), (scene) => ({
-						scene,
-						text: normalize(scene.textContent),
-					})),
-					wasOpen: false,
-				}));
+				const items = Array.from(list.querySelectorAll<HTMLElement>('[data-archive-item]'), (item) => {
+					const sceneElements = Array.from(item.querySelectorAll<HTMLElement>('[data-archive-scene]'));
+					return {
+						item,
+						hint: item.querySelector<HTMLElement>('[data-entry-hint]'),
+						details: item.querySelector('details'),
+						summary: item.querySelector('summary'),
+						sceneElements,
+						sceneHints: sceneElements.map((scene) => scene.querySelector<HTMLElement>('[data-scene-hint]')),
+						data: {
+							...createTarget(item.dataset.search ?? '', item.dataset.names),
+							number: Number(item.dataset.number),
+							chapter: item.dataset.chapter ? Number(item.dataset.chapter) : null,
+							scenes: sceneElements.map((scene) => createTarget(scene.querySelector('a')?.textContent ?? '', scene.dataset.names)),
+						},
+						wasOpen: false,
+					};
+				});
+				const entries = items.map(({ data }) => data);
+				const setHint = (hint: HTMLElement | null, names: string[]) => {
+					if (!hint) return;
+					hint.hidden = names.length === 0;
+					hint.textContent = hintText(names);
+				};
 				let wasFiltering = false;
 				const update = () => {
-					const query = normalize(search.value).trim().split(/\s+/).filter(Boolean);
-					const filtering = query.length > 0;
-					const numberQuery = query.length === 1 && /^\d+$/.test(query[0]) ? Number(query[0]) : null;
+					const { filtering, browseScenes, adventures, countText, results } = searchArchive(entries, search.value);
 					list.toggleAttribute('data-filtered', filtering);
-					let chapters = 0;
-					let scenes = 0;
-					for (const entry of items) {
-						const matchesChapter = numberQuery === null
-							? query.every((word) => entry.text.includes(word))
-							: entry.number === numberQuery;
-						let sceneCount = 0;
-						for (const { scene, text } of entry.scenes) {
-							const matchesScene = filtering && numberQuery === null && (matchesChapter
-								? query.every((word) => text.includes(word))
-								: query.every((word) => entry.text.includes(word) || text.includes(word)));
-							scene.hidden = filtering && !matchesScene;
-							if (matchesScene) sceneCount++;
-						}
-						entry.item.hidden = !matchesChapter && sceneCount === 0;
-						if (!entry.item.hidden) chapters++;
-						scenes += sceneCount;
-						if (!entry.details) continue;
-						if (filtering && !wasFiltering) entry.wasOpen = entry.details.open;
-						entry.details.hidden = filtering && sceneCount === 0;
-						entry.summary.hidden = filtering;
-						if (filtering) entry.details.open = sceneCount > 0;
-						else if (wasFiltering) entry.details.open = entry.wasOpen;
-					}
-					count.textContent = filtering
-						? `${chapters} ${chapters === 1 ? 'capitolo trovato' : 'capitoli trovati'} · ${scenes} ${scenes === 1 ? 'scena corrispondente' : 'scene corrispondenti'}`
-						: '';
-					empty.hidden = chapters > 0;
+					items.forEach((entry, index) => {
+						const result = results[index];
+						setHint(entry.hint, result.hintNames);
+						result.scenes.forEach((scene, sceneIndex) => {
+							const element = entry.sceneElements[sceneIndex];
+							element.hidden = scene.hidden;
+							element.toggleAttribute('data-scene-match', scene.match);
+							setHint(entry.sceneHints[sceneIndex], scene.hintNames);
+						});
+						entry.item.hidden = result.hidden;
+						const { details, summary } = entry;
+						if (!details || !summary) return;
+						if (filtering && !wasFiltering) entry.wasOpen = details.open;
+						details.hidden = filtering && !browseScenes && result.sceneCount === 0;
+						summary.hidden = filtering && !browseScenes;
+						if (filtering) details.open = result.scenesOpen;
+						else if (wasFiltering) details.open = entry.wasOpen;
+					});
+					count.textContent = countText;
+					empty.hidden = adventures > 0;
 					wasFiltering = filtering;
 				};
 

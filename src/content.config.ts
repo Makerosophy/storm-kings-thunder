@@ -8,6 +8,8 @@ const blog = defineCollection({
   schema: ({ image }) =>
     z.object({
       title: z.string(),
+      // Titolo proprio dell'avventura mostrato nelle schede della home (facoltativo).
+      subtitle: z.string().trim().min(1).optional(),
       description: z.string(),
       // Transform string to Date object
       pubDate: z.coerce.date(),

@@ -6,7 +6,9 @@ import BaseHead from '../components/BaseHead.astro';
 import ChapterIndex from '../components/ChapterIndex.astro';
 import Footer from '../components/Footer.astro';
 import Header from '../components/Header.astro';
+import { adventureTitles } from '../utils/adventure-titles';
 import { chapterCovers } from '../utils/chapter-covers';
+import { orderedAdventures } from '../utils/adventure-order';
 
 type Heading = {
 	depth: number;
@@ -20,35 +22,35 @@ type Props = CollectionEntry<'blog'>['data'] & {
 	readingMinutes?: number;
 };
 
-const { title, description, heroImage, heroImages, headings = [], postId, readingMinutes } = Astro.props;
+const { title, subtitle, description, heroImage, heroImages, headings = [], postId, readingMinutes } = Astro.props;
 const heroList = (Array.isArray(heroImages) ? heroImages : heroImage ? [heroImage] : []).filter(Boolean);
-const allPosts = (await getCollection('blog'))
-	.filter(({ id }) => /^\d+-avventura$/.test(id))
-	.sort((a, b) => parseInt(a.id) - parseInt(b.id));
+const allPosts = orderedAdventures(await getCollection('blog'));
 const currentIndex = allPosts.findIndex((p) => p.id === postId);
 const prev = currentIndex > 0 ? allPosts[currentIndex - 1] : null;
 const next = currentIndex >= 0 && currentIndex < allPosts.length - 1 ? allPosts[currentIndex + 1] : null;
 const isBlogPost = currentIndex >= 0;
-const primaryHeading = headings.find((heading) => heading.depth === 1);
-const firstSectionHeading = headings.find((heading) => heading.depth === 2);
-const promotedHeading = primaryHeading ?? firstSectionHeading;
-const narrativeTitle = promotedHeading?.text ?? title;
+const { title: adventureTitle, chapter, hiddenHeadings: adventureHidden, promotedHeading } = adventureTitles({ title, subtitle }, headings);
+const narrativeTitle = isBlogPost ? adventureTitle : promotedHeading?.text ?? title;
+// Intestazioni già in testata: nelle avventure titolo e capitolo, nelle altre pagine la prima intestazione.
+const hiddenHeadings = isBlogPost ? adventureHidden : promotedHeading ? [promotedHeading] : [];
+const hiddenSlugs = new Set(hiddenHeadings.map(({ slug }) => slug));
 const sectionHeadings = headings.filter(
-	(heading) => heading.slug !== promotedHeading?.slug && heading.depth <= 3
+	(heading) => !hiddenSlugs.has(heading.slug) && heading.depth <= 3
 );
+// Le intestazioni nascoste sono sempre la prima del proprio livello (primo # o primo ##).
 const contentClass = [
 	'article-content',
-	promotedHeading?.depth === 1 ? 'hide-first-h1' : '',
-	promotedHeading?.depth === 2 ? 'hide-first-h2' : '',
+	hiddenHeadings.some(({ depth }) => depth === 1) ? 'hide-first-h1' : '',
+	hiddenHeadings.some(({ depth }) => depth === 2) ? 'hide-first-h2' : '',
 ]
 	.filter(Boolean)
 	.join(' ');
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const chapterCover = postId && chapterCovers[postId];
 const nextCover = next && chapterCovers[next.id];
-const nextHeadings = next ? (await render(next)).headings : [];
-const nextTitle = nextHeadings.find(({ depth }) => depth === 1)?.text
-	?? nextHeadings.find(({ depth }) => depth === 2)?.text ?? next?.data.title;
+const neighborTitle = async (entry: CollectionEntry<'blog'> | null) =>
+	entry ? adventureTitles(entry.data, (await render(entry)).headings).title : undefined;
+const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborTitle(next)]);
 ---
 
 <html lang="it">
@@ -543,28 +545,29 @@ const nextTitle = nextHeadings.find(({ depth }) => depth === 1)?.text
 				{sectionHeadings.length > 0 && <ChapterIndex headings={sectionHeadings} />}
 				<div class="prose">
 					<header class="article-header">
-						{isBlogPost && <p class="article-kicker"><span class="eyebrow">{title}</span></p>}
+						{isBlogPost && <p class="article-kicker"><span class="eyebrow">Avventura {parseInt(allPosts[currentIndex].id)}</span></p>}
 						<h1>{narrativeTitle}</h1>
 						{isBlogPost && (
 							<p class="article-meta">
+								{chapter && chapter !== narrativeTitle && <span>{chapter}</span>}
 									{readingMinutes && <span>{readingMinutes} min di lettura</span>}
 								<span>{sectionHeadings.length} {sectionHeadings.length === 1 ? 'scena' : 'scene'}</span>
 							</p>
 						)}
 					</header>
 					{isBlogPost && (
-						<nav class="reader-nav" aria-label="Navigazione capitolo">
+						<nav class="reader-nav" aria-label="Navigazione tra le avventure">
 							{prev ? (
-								<a class="prev" href={`${base}blog/${prev.id}/`} aria-label={`Capitolo precedente: ${prev.data.title}`}>
+								<a class="prev" href={`${base}blog/${prev.id}/`} aria-label={`Avventura ${parseInt(prev.id)} precedente: ${prevTitle}`}>
 									<span class="nav-label">← Precedente</span>
-									<span class="nav-title">← {prev.data.title}</span>
+									<span class="nav-title">← Avventura {parseInt(prev.id)}: {prevTitle}</span>
 								</a>
 							) : <span aria-hidden="true"></span>}
 							<a class="index" href={`${base}blog/`}>Tutte le avventure</a>
 							{next ? (
-								<a class="next" href={`${base}blog/${next.id}/`} aria-label={`Capitolo successivo: ${next.data.title}`}>
+								<a class="next" href={`${base}blog/${next.id}/`} aria-label={`Avventura ${parseInt(next.id)} successiva: ${nextTitle}`}>
 									<span class="nav-label">Successiva →</span>
-									<span class="nav-title">{next.data.title} →</span>
+									<span class="nav-title">Avventura {parseInt(next.id)}: {nextTitle} →</span>
 								</a>
 							) : <span aria-hidden="true"></span>}
 						</nav>

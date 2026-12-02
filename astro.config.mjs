@@ -1,5 +1,6 @@
 // @ts-check
 
+import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import { defineConfig } from 'astro/config';
@@ -13,7 +14,8 @@ export default defineConfig({
 	site,
 	base: process.env.BASE || '/',
 	markdown: {
-		remarkPlugins: [remarkCampaignMarkers],
+		// Astro 7: remark plugins need the unified pipeline (MDX inherits this config).
+		processor: unified({ remarkPlugins: [remarkCampaignMarkers] }),
 	},
 	integrations: [mdx(), ...(site ? [sitemap()] : []), responsiveImages()],
 });

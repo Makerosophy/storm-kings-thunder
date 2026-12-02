@@ -18,7 +18,9 @@ type Heading = {
 	text: string;
 };
 
-type Props = CollectionEntry<'blog'>['data'] & {
+// Pages that are not adventures (Risolutori, backgrounds) have no publication date.
+type Props = Omit<CollectionEntry<'blog'>['data'], 'pubDate'> & {
+	pubDate?: Date;
 	headings?: Heading[];
 	heroImages?: ImageMetadata[];
 	postId?: string;

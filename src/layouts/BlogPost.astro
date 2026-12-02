@@ -1,4 +1,5 @@
 ---
+import type { ImageMetadata } from 'astro';
 import { Image } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
 import { getCollection, render } from 'astro:content';
@@ -9,6 +10,7 @@ import Header from '../components/Header.astro';
 import { adventureTitles } from '../utils/adventure-titles';
 import { chapterCovers } from '../utils/chapter-covers';
 import { orderedAdventures } from '../utils/adventure-order';
+import { parseChapter, sessionNumber } from '../utils/chapters';
 
 type Heading = {
 	depth: number;
@@ -18,11 +20,16 @@ type Heading = {
 
 type Props = CollectionEntry<'blog'>['data'] & {
 	headings?: Heading[];
+	heroImages?: ImageMetadata[];
 	postId?: string;
 	readingMinutes?: number;
+	sessionDate?: { iso: string; label: string };
+	hideCoverInContent?: boolean;
+	/** Small label above the title on pages that are not adventures. */
+	kicker?: string;
 };
 
-const { title, subtitle, description, heroImage, heroImages, headings = [], postId, readingMinutes } = Astro.props;
+const { title, subtitle, description, heroImage, heroImages, headings = [], postId, readingMinutes, sessionDate, hideCoverInContent = false, kicker } = Astro.props;
 const heroList = (Array.isArray(heroImages) ? heroImages : heroImage ? [heroImage] : []).filter(Boolean);
 const allPosts = orderedAdventures(await getCollection('blog'));
 const currentIndex = allPosts.findIndex((p) => p.id === postId);
@@ -51,6 +58,13 @@ const nextCover = next && chapterCovers[next.id];
 const neighborTitle = async (entry: CollectionEntry<'blog'> | null) =>
 	entry ? adventureTitles(entry.data, (await render(entry)).headings).title : undefined;
 const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborTitle(next)]);
+const adventureNumber = postId ? sessionNumber(postId) : undefined;
+const chapterInfo = parseChapter(chapter);
+// Hides the copy of the cover inside the first scene (see coverRepeatsEarly).
+const coverDedupeCss = chapterCover && hideCoverInContent
+	? `.article-content :is(div, figure, p):has(> img[src$="${chapterCover.replaceAll('"', '')}"]) { display: none; }`
+	: '';
+const rssHref = `${base}rss.xml`;
 ---
 
 <html lang="it">
@@ -137,16 +151,29 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 			}
 
 			.chapter-cover {
-				margin: 0 0 1.25rem;
+				position: relative;
+				margin: -1.75rem -1.75rem 0.5rem;
 				overflow: hidden;
-				border-radius: var(--radius-sm);
+				border-radius: var(--radius) var(--radius) 0 0;
+				background: var(--midnight);
+			}
+
+			.chapter-cover::after {
+				position: absolute;
+				inset: auto 0 0;
+				height: 35%;
+				content: "";
+				background: linear-gradient(to top, rgb(var(--paper)), transparent);
+				pointer-events: none;
 			}
 
 			.chapter-cover img {
 				display: block;
 				width: 100%;
-				height: clamp(11rem, 30vw, 23rem);
+				height: auto;
+				aspect-ratio: 21 / 9;
 				object-fit: cover;
+				border-radius: 0;
 			}
 
 			.reading-grid {
@@ -166,7 +193,6 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 
 			@media (max-width: 1023px) {
 				.reading-grid[data-index-ready] {
-					padding-inline-end: 2rem;
 					gap: 0;
 				}
 			}
@@ -211,66 +237,143 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 				line-height: 1.45;
 			}
 
-			.article-kicker,
-			.article-meta {
+			.article-kicker {
 				display: flex;
 				flex-wrap: wrap;
-				gap: 0.35rem 0.9rem;
-				margin: 0;
+				align-items: center;
+				gap: 0.35rem 1rem;
+				margin: 0 0 0.8rem;
 			}
 
-			.article-kicker {
-				margin-bottom: 0.8rem;
+			.article-chapter {
+				color: rgb(var(--gray));
+				font-size: 0.92rem;
+				font-style: italic;
+				text-decoration: none;
 			}
 
+			.article-chapter:hover {
+				color: var(--accent-dark);
+				text-decoration: underline;
+			}
+
+			/* Separators that land at the start of a wrapped line are clipped. */
 			.article-meta {
+				overflow: hidden;
 				color: rgb(var(--gray));
 				font-size: 0.94rem;
 				font-weight: 700;
 			}
 
-			.article-meta span + span::before {
+			.article-meta ul {
+				display: flex;
+				flex-wrap: wrap;
+				margin: 0 0 0 -1.4em;
+				padding: 0;
+				list-style: none;
+			}
+
+			.article-meta li {
+				position: relative;
+				margin: 0;
+				padding-inline-start: 1.4em;
+			}
+
+			.article-meta li::before {
+				position: absolute;
+				inset-inline-start: 0.5em;
 				content: "·";
-				margin-right: 0.9rem;
 				color: rgba(var(--storm-sea-rgb), 0.72);
+			}
+
+			.article-content.has-session-date :global(.session-date) {
+				display: none;
+			}
+
+			.article-content :global(.campaign-date) {
+				display: flex;
+				align-items: center;
+				gap: 0.8rem;
+				margin: 2rem 0 1.1rem;
+				color: var(--accent-dark);
+				font-family: "Atkinson", sans-serif;
+				font-size: 0.82rem;
+				font-weight: 700;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+			}
+
+			.article-content :global(.campaign-date)::before {
+				content: "";
+				width: 1.6rem;
+				height: 1px;
+				background: currentColor;
+			}
+
+			.article-content :global(.rest-marker) {
+				display: flex;
+				align-items: center;
+				gap: 1rem;
+				margin: 2.4rem 0;
+				color: rgb(var(--gray));
+				font-family: "Atkinson", sans-serif;
+				font-size: 0.8rem;
+				font-weight: 700;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+			}
+
+			.article-content :global(.rest-marker)::before,
+			.article-content :global(.rest-marker)::after {
+				content: "";
+				flex: 1;
+				height: 1px;
+				background: rgba(var(--border), 0.55);
+			}
+
+			.article-content :global(.session-date) {
+				color: rgb(var(--gray));
+				font-family: "Atkinson", sans-serif;
+				font-size: 0.9rem;
+				font-weight: 700;
 			}
 
 			.reader-nav {
 				display: grid;
-				grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-				gap: 0.75rem;
-				margin: 1.4rem 0 2rem;
-				padding: 0.85rem;
-				border: 1px solid rgba(var(--border), 0.42);
-				border-radius: var(--radius-sm);
-				background: rgba(var(--storm-ivory-rgb), 0.72);
-			}
-
-			.reader-nav a {
-				display: flex;
+				grid-template-columns: 1fr auto 1fr;
 				align-items: center;
-				justify-content: center;
-				min-height: 3.2rem;
-				padding: 0.7rem 0.9rem;
-				border-radius: calc(var(--radius-sm) - 6px);
-				color: rgb(var(--black));
-				text-align: center;
-				text-decoration: none;
+				gap: 0.5rem;
+				margin: -0.6rem 0 1.8rem;
+				font-family: "Atkinson", sans-serif;
+				font-size: 0.92rem;
 				font-weight: 700;
 			}
 
-			.reader-nav a:hover {
-				background: rgba(var(--storm-mist-rgb), 0.14);
+			.reader-nav a {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.35rem;
+				min-height: 2.75rem;
+				padding: 0.4rem 0.8rem;
+				border-radius: 999px;
 				color: var(--accent-dark);
+				text-decoration: none;
+			}
+
+			.reader-nav a:hover {
+				background: var(--accent-soft);
 			}
 
 			.reader-nav .index {
-				border-inline: 1px solid rgba(var(--border), 0.42);
-				border-radius: 0;
+				border: 1px solid rgba(var(--border), 0.45);
 			}
 
-			.reader-nav .nav-label {
-				display: none;
+			.reader-nav .next {
+				justify-self: end;
+			}
+
+			.reader-nav .prev {
+				justify-self: start;
 			}
 
 			.article-content :global(.section-anchor) {
@@ -449,6 +552,46 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 				border-radius: 0.35rem;
 			}
 
+			.resume-here {
+				margin: -0.8rem 0 1.6rem;
+				padding: 0.7rem 1rem;
+				border-inline-start: 3px solid var(--accent);
+				border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+				background: var(--accent-soft);
+				font-family: "Atkinson", sans-serif;
+				font-weight: 700;
+			}
+
+			.resume-here a {
+				color: var(--accent-dark);
+				text-decoration: none;
+			}
+
+			.resume-here a:hover {
+				text-decoration: underline;
+			}
+
+			.caught-up {
+				display: grid;
+				gap: 0.6rem;
+				padding: clamp(1.2rem, 3vw, 2rem);
+				border: 1px solid var(--night-line);
+				border-radius: var(--radius-sm);
+				background: var(--midnight-raised);
+				color: var(--muted-moonlight);
+			}
+
+			.caught-up .eyebrow { color: var(--gold); }
+			.caught-up strong {
+				color: var(--moonlight);
+				font: 400 clamp(1.4rem, 1.1rem + 1.2vw, 2rem)/1.15 var(--display-font);
+			}
+			.caught-up p { margin: 0; max-width: 52ch; }
+			.caught-up__actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.4rem; }
+			.caught-up .button.secondary { background: transparent; color: var(--moonlight); border-color: var(--night-line); }
+			.caught-up .button.secondary:hover { background: #27394b; color: var(--moonlight); }
+			.caught-up :focus-visible { outline-color: var(--gold); }
+
 			.post-nav .secondary-links {
 				display: flex;
 				flex-wrap: wrap;
@@ -456,63 +599,45 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 				font-size: 0.98rem;
 			}
 
+			/* Touch screens have no hover: the button would sit alone on a new line
+			   under every heading. Scene links stay reachable from the scene index. */
 			@media (pointer: coarse) {
 				.article-content :global(.section-copy-link) {
-					width: 2.75rem;
-					height: 2.75rem;
-					opacity: 1;
+					display: none;
 				}
 			}
 
 			@media (max-width: 720px) {
 				.article-page {
-					padding-top: 1.5rem;
+					width: 100%;
+					padding-top: 0.75rem;
 				}
 
 				.article-shell {
-					padding: 1rem;
+					padding: 1.25rem;
+					border-inline: 0;
+					border-radius: 0;
+				}
+
+				.chapter-cover {
+					margin: -1.25rem -1.25rem 0.25rem;
+					border-radius: 0;
+				}
+
+				.chapter-cover img {
+					aspect-ratio: 16 / 10;
 				}
 
 				.prose {
 					width: 100%;
 				}
 
-				.hero-grid.two {
-					grid-template-columns: 1fr 1fr;
-				}
-
 				.hero-grid.two img {
 					aspect-ratio: 1 / 1;
 				}
 
-				.reader-nav {
-					grid-template-columns: repeat(2, minmax(0, 1fr));
-					gap: 0.55rem;
-					margin-bottom: 1.2rem;
-					padding: 0.65rem;
-				}
-
 				.reader-nav a {
-					min-width: 0;
-					min-height: 2.9rem;
-					padding: 0.65rem 0.7rem;
-					font-size: 0.95rem;
-				}
-
-				.reader-nav .nav-label {
-					display: inline;
-				}
-
-				.reader-nav .nav-title {
-					display: none;
-				}
-
-				.reader-nav .index {
-					grid-column: 1 / -1;
-					order: -1;
-					border: 0;
-					border-bottom: 1px solid rgba(var(--border), 0.42);
-					border-radius: 0;
+					padding-inline: 0.6rem;
 				}
 			}
 		</style>
@@ -524,12 +649,24 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 				<span class="reading-progress__bar" data-reading-progress></span>
 			</div>
 		)}
+		{coverDedupeCss && <style set:html={coverDedupeCss}></style>}
 		<Header />
 		<main id="content" tabindex="-1" class="container article-page">
-			<article class="article-shell">
+			<article
+				class="article-shell"
+				data-reading-article={isBlogPost ? postId : undefined}
+				data-number={adventureNumber}
+				data-title={isBlogPost ? narrativeTitle : undefined}
+			>
 				{chapterCover && heroList.length === 0 && (
 					<div class="chapter-cover">
-						<img src={`${base}images/sessions/${chapterCover}`} alt="" decoding="auto" fetchpriority="high" />
+						<img
+							src={`${base}images/sessions/${chapterCover}`}
+							alt=""
+							sizes="(max-width: 1280px) 100vw, 1280px"
+							decoding="async"
+							fetchpriority="high"
+						/>
 					</div>
 				)}
 				{heroList.length > 0 && (
@@ -545,52 +682,65 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 				{sectionHeadings.length > 0 && <ChapterIndex headings={sectionHeadings} />}
 				<div class="prose">
 					<header class="article-header">
-						{isBlogPost && <p class="article-kicker"><span class="eyebrow">Avventura {parseInt(allPosts[currentIndex].id)}</span></p>}
+						{isBlogPost && (
+							<p class="article-kicker">
+								<span class="eyebrow">Avventura {adventureNumber}</span>
+								{chapterInfo && <a class="article-chapter" href={`${base}blog/#capitolo-${chapterInfo.number}`}>Capitolo {chapterInfo.number}{chapterInfo.title && ` · ${chapterInfo.title}`}</a>}
+							</p>
+						)}
+						{!isBlogPost && kicker && <p class="article-kicker"><span class="eyebrow">{kicker}</span></p>}
 						<h1>{narrativeTitle}</h1>
 						{isBlogPost && (
-							<p class="article-meta">
-								{chapter && chapter !== narrativeTitle && <span>{chapter}</span>}
-									{readingMinutes && <span>{readingMinutes} min di lettura</span>}
-								<span>{sectionHeadings.length} {sectionHeadings.length === 1 ? 'scena' : 'scene'}</span>
-							</p>
+							<div class="article-meta">
+								<ul>
+									{sessionDate && <li>Sessione del <time datetime={sessionDate.iso}>{sessionDate.label}</time></li>}
+									{readingMinutes && <li>{readingMinutes} min di lettura</li>}
+									<li>{sectionHeadings.length} {sectionHeadings.length === 1 ? 'scena' : 'scene'}</li>
+								</ul>
+							</div>
 						)}
 					</header>
 					{isBlogPost && (
-						<nav class="reader-nav" aria-label="Navigazione tra le avventure">
+						<nav class="reader-nav" aria-label="Avventure vicine">
 							{prev ? (
-								<a class="prev" href={`${base}blog/${prev.id}/`} aria-label={`Avventura ${parseInt(prev.id)} precedente: ${prevTitle}`}>
-									<span class="nav-label">← Precedente</span>
-									<span class="nav-title">← Avventura {parseInt(prev.id)}: {prevTitle}</span>
-								</a>
-							) : <span aria-hidden="true"></span>}
-							<a class="index" href={`${base}blog/`}>Tutte le avventure</a>
+								<a class="prev" href={`${base}blog/${prev.id}/`} title={prevTitle} aria-label={`Avventura precedente: ${prevTitle}`}>← <span>Precedente</span></a>
+							) : <span></span>}
+							<a class="index" href={`${base}blog/`}>Indice</a>
 							{next ? (
-								<a class="next" href={`${base}blog/${next.id}/`} aria-label={`Avventura ${parseInt(next.id)} successiva: ${nextTitle}`}>
-									<span class="nav-label">Successiva →</span>
-									<span class="nav-title">Avventura {parseInt(next.id)}: {nextTitle} →</span>
-								</a>
-							) : <span aria-hidden="true"></span>}
+								<a class="next" href={`${base}blog/${next.id}/`} title={nextTitle} aria-label={`Avventura successiva: ${nextTitle}`}><span>Successiva</span> →</a>
+							) : <span></span>}
 						</nav>
 					)}
-					<div class={contentClass}>
+					{isBlogPost && <p class="resume-here" hidden data-resume-here><a href="#">Riprendi da «<span data-resume-scene></span>» →</a></p>}
+					<div class:list={[contentClass, { 'has-session-date': Boolean(sessionDate) }]}>
 						<slot />
 					</div>
 					{isBlogPost && (
-						<nav class="post-nav" aria-label="Navigazione tra avventure">
-							{next && (
+						<nav class="post-nav" aria-label="Continua la lettura" data-reading-end>
+							{next ? (
 								<a class="next" href={`${base}blog/${next.id}/`}>
 									<span>
-										<span class="eyebrow">Continua a leggere · Avventura {parseInt(next.id)} →</span>
+										<span class="eyebrow">Continua a leggere · Avventura {sessionNumber(next.id)}</span>
 										<strong>{nextTitle}</strong>
 									</span>
 									{nextCover
-										? <img src={`${base}images/sessions/${nextCover}`} alt="" loading="lazy" decoding="async" />
+										? <img src={`${base}images/sessions/${nextCover}`} alt="" sizes="9rem" loading="lazy" decoding="async" />
 										: next.data.heroImage && <Image src={next.data.heroImage} width={288} height={216} alt="" loading="lazy" />}
 								</a>
+							) : (
+								<div class="caught-up">
+									<span class="eyebrow">Fine del diario, per ora</span>
+									<strong>Sei in pari con i Risolutori</strong>
+									<p>La prossima avventura arriverà dopo la prossima sessione di gioco. Seguila con il feed RSS o riparti dall’indice.</p>
+									<div class="caught-up__actions">
+										<a class="button" href={rssHref}>Segui il feed RSS</a>
+										<a class="button secondary" href={`${base}blog/`}>Torna all’indice</a>
+									</div>
+								</div>
 							)}
 							<div class="secondary-links">
-								{prev && <a class="prev" href={`${base}blog/${prev.id}/`}>← Avventura {parseInt(prev.id)}</a>}
-								<a class="index" href={`${base}blog/`}>Tutte le avventure</a>
+								{prev && <a class="prev" href={`${base}blog/${prev.id}/`}>← Avventura {sessionNumber(prev.id)}: {prevTitle}</a>}
+								{next && <a class="index" href={`${base}blog/`}>Tutte le avventure</a>}
 							</div>
 						</nav>
 					)}
@@ -692,7 +842,8 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 					let lastOpenedImage = null;
 
 					const openImage = (image) => {
-						const source = image.currentSrc || image.src;
+						// The original file, not the smaller srcset variant chosen for the page.
+						const source = image.src;
 						const caption = image.alt || '';
 
 						if (!source) return;
@@ -739,5 +890,60 @@ const [prevTitle, nextTitle] = await Promise.all([neighborTitle(prev), neighborT
 				}
 			</script>
 		)}
+		<script>
+			import { loadState, saveState, withPosition, withRead } from '../utils/reading-state';
+
+			const article = document.querySelector<HTMLElement>('[data-reading-article]');
+			const { readingArticle: id, title, number } = article?.dataset ?? {};
+			if (article && id && title && number) {
+				const saved = loadState(window.localStorage).position;
+				let timer = 0;
+				let pending: [string?, string?] = [];
+				// Opening the page is not reading it: nothing is recorded until the reader
+				// scrolls, so glancing at an adventure does not lose the saved scene.
+				let engaged = Boolean(window.location.hash);
+				const remember = (scene?: string, sceneTitle?: string) => {
+					pending = [scene, sceneTitle];
+					if (!engaged) return;
+					window.clearTimeout(timer);
+					// Debounced: scrolling through several scenes writes once.
+					timer = window.setTimeout(() => {
+						const [scene, sceneTitle] = pending;
+						saveState(window.localStorage, withPosition(loadState(window.localStorage), { id, number: Number(number), title, scene, sceneTitle, at: Date.now() }));
+					}, 600);
+				};
+				const engage = () => {
+					if (engaged || window.scrollY < 120) return;
+					engaged = true;
+					window.removeEventListener('scroll', engage);
+					remember(...pending);
+				};
+				window.addEventListener('scroll', engage, { passive: true });
+				remember();
+
+				const resumeHere = document.querySelector<HTMLElement>('[data-resume-here]');
+				const resumeLink = resumeHere?.querySelector('a');
+				const resumeScene = resumeHere?.querySelector('[data-resume-scene]');
+				if (saved?.id === id && saved.scene && saved.sceneTitle && !window.location.hash && resumeHere && resumeLink && resumeScene) {
+					resumeLink.href = `#${encodeURIComponent(saved.scene)}`;
+					resumeScene.textContent = saved.sceneTitle;
+					resumeHere.hidden = false;
+				}
+				document.addEventListener('skt:scene', (event) => {
+					const { detail } = event as CustomEvent<{ id?: string; title?: string }>;
+					remember(detail.id, detail.title);
+				});
+
+				const end = document.querySelector('[data-reading-end]');
+				if (end && 'IntersectionObserver' in window) {
+					const observer = new IntersectionObserver((entries) => {
+						if (!entries.some((entry) => entry.isIntersecting)) return;
+						saveState(window.localStorage, withRead(loadState(window.localStorage), id));
+						observer.disconnect();
+					});
+					observer.observe(end);
+				}
+			}
+		</script>
 	</body>
 </html>

@@ -2,6 +2,7 @@
 dist/
 # local generated media and exports
 output/
+/generated_images/
 # generated types/cache
 .astro/
 .vite/
@@ -28,10 +29,11 @@ pnpm-debug.log*
 .idea/
 .vscode/
 
-# Local Word sources (outside Astro's public directory).
-/docs-local/
-# Keep legacy local documents ignored until they are moved.
+# Never publish private documents: Astro copies public/ into the site.
 /public/docs/
+# Word sources stay outside the repository.
+/docs-local/
+*.docx
 
 # local SKT visual-agent configuration and private assets
 skt-visual-agent/config/local.json

@@ -191,6 +191,7 @@ const { headings } = Astro.props;
 			scene?.link.setAttribute('aria-current', 'location');
 			scene?.dialogLink?.setAttribute('aria-current', 'location');
 			if (position) position.textContent = scene ? `Ora leggi: ${scene.link.textContent}` : 'Inizio dell’avventura';
+			document.dispatchEvent(new CustomEvent('skt:scene', { detail: { id: scene?.target.id, title: scene?.link.textContent?.trim() } }));
 			if (desktop.matches) reveal(scene?.link, true);
 		};
 

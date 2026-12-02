@@ -10,6 +10,7 @@ import RisolutoriOg from '../assets/risolutori-social.webp';
 import { adventureTitles } from '../utils/adventure-titles';
 import { chapterCovers } from '../utils/chapter-covers';
 import { orderedAdventures } from '../utils/adventure-order';
+import { groupByChapter, groupBySession, sessionNumber } from '../utils/chapters';
 
 const posts = orderedAdventures(await getCollection('blog'));
 
@@ -17,22 +18,47 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const firstPost = posts[0];
 const latestPost = posts.at(-1);
 
-const previews = await Promise.all(
-	posts.slice(-3).reverse().map(async (p) => {
+const cover = (id: string) => (chapterCovers[id] ? `${base}images/sessions/${chapterCovers[id]}` : '');
+
+// Titles of every adventure, rendered once and shared by both sections.
+const entries = await Promise.all(
+	posts.map(async (p) => {
 		const { headings } = await render(p);
-		const dateFromDesc = (p.data.description?.match(/\b\d{2}\/\d{2}\/\d{4}\b/) || [])[0];
-		const dateLabel = dateFromDesc || new Date(p.data.pubDate).toLocaleDateString('it-IT');
 		const { title, chapter } = adventureTitles(p.data, headings);
-		return {
-			id: p.id,
-			title,
-			chapter,
-			num: parseInt(p.id),
-			dateLabel,
-			thumb: chapterCovers[p.id] ? `${base}images/sessions/${chapterCovers[p.id]}` : '',
-		};
+		const dateFromDesc = (p.data.description?.match(/\b\d{2}\/\d{2}\/\d{4}\b/) || [])[0];
+		return { id: p.id, title, chapter, dateLabel: dateFromDesc || new Date(p.data.pubDate).toLocaleDateString('it-IT') };
 	})
 );
+
+// The last three game sessions; a session split in parts is a single card.
+const previews = groupBySession(entries).slice(-3).reverse().map(({ session, parts }) => {
+	const [first] = parts;
+	const last = parts.at(-1) ?? first;
+	return {
+		id: first.id,
+		num: session,
+		title: parts.length > 1 ? first.title.replace(/^Parte\s+\d+\s*·\s*/i, '') : first.title,
+		parts: parts.length,
+		chapter: first.chapter,
+		dateLabel: last.dateLabel,
+		thumb: cover(first.id),
+	};
+});
+
+const chapters = groupByChapter(entries, (entry) => entry.chapter)
+	.filter((group) => group.chapter !== null)
+	.map(({ chapter, items }) => {
+		const sessions = [...new Set(items.map(({ id }) => sessionNumber(id)))];
+		const first = sessions[0];
+		const last = sessions.at(-1);
+		return {
+			number: chapter?.number ?? 0,
+			title: chapter?.title ?? '',
+			range: first === last ? `Avventura ${first}` : `Avventure ${first}–${last}`,
+			ids: items.map(({ id }) => id),
+			thumb: cover(items[0].id),
+		};
+	});
 ---
 
 <!doctype html>
@@ -49,7 +75,11 @@ const previews = await Promise.all(
 					<h1 id="campaign-title">Storm King’s <span>Thunder</span></h1>
 					<p class="hero-lead">Una cronaca illustrata della campagna, dal primo incontro a Nightstone alla crisi dei giganti.</p>
 					<div class="hero-actions">
-						{firstPost && <a class="button" href={`${base}blog/${firstPost.id}/`}>Inizia da Nightstone →</a>}
+						<a class="button resume" href={`${base}blog/`} hidden data-resume>
+							<span class="resume__label">Riprendi la lettura →</span>
+							<span class="resume__detail" data-resume-detail></span>
+						</a>
+						{firstPost && <a class="button" href={`${base}blog/${firstPost.id}/`} data-start>Inizia da Nightstone →</a>}
 						{latestPost && <a class="button secondary" href={`${base}blog/${latestPost.id}/`}>Leggi l’ultima avventura</a>}
 					</div>
 				</div>
@@ -65,11 +95,14 @@ const previews = await Promise.all(
 					<a href={`${base}blog/`}>Tutte le avventure →</a>
 				</div>
 				<div class="adventure-grid">
-					{previews.map((post) => (
-						<a class:list={['card', { 'has-image': post.thumb }]} href={`${base}blog/${post.id}/`}>
-							{post.thumb && <img class="thumb" src={post.thumb} alt="" loading="lazy" decoding="async" />}
+					{previews.map((post, index) => (
+						<a class:list={['card', { 'has-image': post.thumb, 'card--lead': index === 0 }]} href={`${base}blog/${post.id}/`} data-adventure={post.id}>
+							{post.thumb && <img class="thumb" src={post.thumb} alt="" sizes={index === 0 ? '(max-width: 850px) 100vw, 640px' : '(max-width: 850px) 40vw, 320px'} loading="lazy" decoding="async" />}
 							<div class="card-copy">
-								<span class="num">Avventura {post.num}</span>
+								<span class="num">
+									Avventura {post.num}{post.parts > 1 && ` · ${post.parts} parti`}
+									<span class="read-badge" hidden data-read-badge>Letta</span>
+								</span>
 								<h3 class="title">{post.title}</h3>
 								{post.chapter && post.chapter !== post.title && <span class="chapter">{post.chapter}</span>}
 								<span class="date">{post.dateLabel}</span>
@@ -77,6 +110,30 @@ const previews = await Promise.all(
 						</a>
 					))}
 				</div>
+			</section>
+
+			<section class="home-section" aria-labelledby="chapters-title">
+				<div class="home-section-heading">
+					<h2 id="chapters-title">La campagna in capitoli</h2>
+					<span class="home-section-note">{chapters.length} capitoli · {new Set(entries.map(({ id }) => sessionNumber(id))).size} avventure</span>
+				</div>
+				<ol class="chapter-grid">
+					{chapters.map((chapter, index) => (
+						<li>
+							<a class="chapter-card" href={`${base}blog/#capitolo-${chapter.number}`} data-chapter-ids={chapter.ids.join(' ')}>
+								{chapter.thumb && <img src={chapter.thumb} alt="" sizes="(max-width: 600px) 100vw, (max-width: 1100px) 50vw, 320px" loading="lazy" decoding="async" />}
+								<span class="chapter-card__copy">
+									<span class="chapter-card__num">Capitolo {chapter.number}{index === chapters.length - 1 && <span class="chapter-card__current"> · in corso</span>}</span>
+									<strong>{chapter.title}</strong>
+									<span class="chapter-card__meta">
+										{chapter.range}
+										<span class="chapter-card__progress" hidden data-chapter-progress></span>
+									</span>
+								</span>
+							</a>
+						</li>
+					))}
+				</ol>
 			</section>
 
 			<section class="prologue" aria-labelledby="nightstone-title">
@@ -167,7 +224,91 @@ const previews = await Promise.all(
 			.home-section-heading h2, .home-section-heading a { color: var(--moonlight); }
 			.home-section-heading a:hover { color: var(--gold); }
 
-			.adventure-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+			.home-section-note { color: var(--muted-moonlight); font-size: 0.95rem; }
+
+			.hero-actions .resume { display: inline-grid; justify-items: start; gap: 0.1rem; text-align: start; }
+			.hero-actions .resume[hidden] { display: none; }
+			.resume__detail { font-size: 0.85rem; font-weight: 400; opacity: 0.85; }
+			.resume__detail:empty { display: none; }
+
+			.adventure-grid {
+				display: grid;
+				grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+				grid-auto-rows: 1fr;
+				gap: 1rem;
+			}
+			.card--lead { grid-row: span 2; }
+			.card:not(.card--lead).has-image { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); grid-template-rows: auto; }
+			.card:not(.card--lead) .thumb { height: 100%; aspect-ratio: auto; }
+			.card:not(.card--lead) .title { font-size: clamp(1.2rem, 1rem + 0.6vw, 1.55rem); }
+			.card--lead .thumb { aspect-ratio: 16 / 10; }
+			.card--lead .title { font-size: clamp(1.6rem, 1.2rem + 1.2vw, 2.4rem); }
+			.card .thumb { transition: transform 0.4s ease; }
+			.card:hover .thumb { transform: scale(1.03); }
+			.read-badge, .chapter-card__progress {
+				display: inline-block;
+				margin-inline-start: 0.5rem;
+				padding: 0.05rem 0.5rem;
+				border-radius: 999px;
+				background: #e8c99226;
+				color: var(--gold);
+				font-size: 0.75rem;
+				font-weight: 700;
+			}
+			.read-badge[hidden], .chapter-card__progress[hidden] { display: none; }
+
+			.chapter-grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+				gap: 1rem;
+				margin: 0;
+				padding: 0;
+				list-style: none;
+			}
+			.chapter-card {
+				position: relative;
+				display: grid;
+				min-height: 13rem;
+				overflow: hidden;
+				border: 1px solid var(--night-line);
+				border-radius: var(--radius);
+				background: var(--midnight-raised);
+				color: var(--moonlight);
+				text-decoration: none;
+				isolation: isolate;
+			}
+			.chapter-card img {
+				position: absolute;
+				inset: 0;
+				z-index: -1;
+				width: 100%;
+				height: 100%;
+				object-fit: cover;
+				border-radius: 0;
+				transition: transform 0.4s ease;
+			}
+			.chapter-card::after {
+				position: absolute;
+				inset: 0;
+				z-index: -1;
+				content: "";
+				background: linear-gradient(to top, #0b1420f2 10%, #0b142099 50%, #0b142030);
+			}
+			.chapter-card:hover, .chapter-card:focus-visible { color: var(--moonlight); border-color: var(--gold); }
+			.chapter-card:hover img { transform: scale(1.04); }
+			.chapter-card__copy { align-self: end; display: grid; gap: 0.25rem; padding: 1.1rem 1.2rem; }
+			.chapter-card__num { color: var(--gold); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+			.chapter-card strong { font: 400 clamp(1.35rem, 1.1rem + 0.6vw, 1.7rem)/1.1 var(--display-font); }
+			.chapter-card__meta { color: var(--muted-moonlight); font-size: 0.9rem; }
+			.chapter-card__current { color: var(--moonlight); }
+
+			/* Four columns on wide screens; the latest chapter stretches to fill the last row. */
+			@media (min-width: 1100px) {
+				.chapter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+				.chapter-grid > li:nth-child(4n + 3):last-child { grid-column: span 2; }
+				.chapter-grid > li:nth-child(4n + 2):last-child { grid-column: span 3; }
+				.chapter-grid > li:nth-child(4n + 1):last-child { grid-column: span 4; }
+			}
 			.card {
 				display: grid;
 				grid-template-rows: auto 1fr;
@@ -203,9 +344,8 @@ const previews = await Promise.all(
 			.prologue-copy a { color: var(--gold); }
 
 			@media (max-width: 850px) {
-				.adventure-grid { grid-template-columns: 1fr; }
-				.card.has-image { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); grid-template-rows: auto; }
-				.card .thumb { height: 100%; }
+				.adventure-grid { grid-template-columns: 1fr; grid-auto-rows: auto; }
+				.card--lead { grid-row: auto; }
 			}
 
 			@media (max-width: 600px) {
@@ -219,10 +359,40 @@ const previews = await Promise.all(
 			}
 
 			@media (max-width: 450px) {
-				.card.has-image { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-				.card .thumb { height: auto; }
+				.card:not(.card--lead).has-image { grid-template-columns: minmax(0, 0.75fr) minmax(0, 1fr); }
+				.card:not(.card--lead) .card-copy { padding: 0.8rem; gap: 0.3rem; }
+				.card:not(.card--lead) .chapter { display: none; }
 			}
 		</style>
 		<Footer />
+		<script>
+			import { loadState, resumeHref } from '../utils/reading-state';
+
+			const { position, read } = loadState(window.localStorage);
+			const base = import.meta.env.BASE_URL;
+			const resume = document.querySelector<HTMLAnchorElement>('[data-resume]');
+			if (position && resume) {
+				resume.href = resumeHref(base, position);
+				const detail = resume.querySelector('[data-resume-detail]');
+				if (detail) detail.textContent = `Avventura ${position.number} · ${position.sceneTitle ?? position.title}`;
+				resume.hidden = false;
+				// A returning reader no longer needs the "start from the beginning" call to action.
+				const start = document.querySelector<HTMLElement>('[data-start]');
+				if (start) start.hidden = true;
+			}
+			const done = new Set(read);
+			document.querySelectorAll<HTMLElement>('[data-adventure]').forEach((card) => {
+				const badge = card.querySelector<HTMLElement>('[data-read-badge]');
+				if (badge && done.has(card.dataset.adventure ?? '')) badge.hidden = false;
+			});
+			document.querySelectorAll<HTMLElement>('[data-chapter-ids]').forEach((card) => {
+				const ids = (card.dataset.chapterIds ?? '').split(' ').filter(Boolean);
+				const count = ids.filter((id) => done.has(id)).length;
+				const progress = card.querySelector<HTMLElement>('[data-chapter-progress]');
+				if (!progress || count === 0) return;
+				progress.textContent = count === ids.length ? 'Completato' : `${count}/${ids.length} lette`;
+				progress.hidden = false;
+			});
+		</script>
 	</body>
 </html>

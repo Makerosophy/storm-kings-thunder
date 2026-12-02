@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { type CollectionEntry, getCollection, render } from 'astro:content';
 import BlogPost from '../../layouts/BlogPost.astro';
+import { chapterCovers } from '../../utils/chapter-covers';
+import { coverRepeatsEarly } from '../../utils/chapters';
 import { excerptFromMarkdown } from '../../utils/seo';
 
 export async function getStaticPaths() {
@@ -15,14 +17,44 @@ export async function getStaticPaths() {
 type Props = CollectionEntry<'blog'>;
 
 const post = Astro.props;
-const { Content, headings } = await render(post);
+const { Content, headings, remarkPluginFrontmatter } = await render(post);
 if (!post.filePath) throw new Error(`Missing source file path for blog entry "${post.id}"`);
 const source = await fs.readFile(path.resolve(post.filePath), 'utf8');
 const words = source.match(/\p{L}[\p{L}\p{N}'’:-]*/gu)?.length ?? 0;
 const readingMinutes = Math.max(1, Math.ceil(words / 220));
 const seoDescription = excerptFromMarkdown(source);
+// Set by remark-campaign-markers; narrowed because the frontmatter is untyped.
+const rawDate: unknown = remarkPluginFrontmatter.sessionDate;
+const sessionDate = typeof rawDate === 'object' && rawDate !== null && 'iso' in rawDate && 'label' in rawDate
+	&& typeof rawDate.iso === 'string' && typeof rawDate.label === 'string'
+	? { iso: rawDate.iso, label: rawDate.label }
+	: undefined;
+const hideCoverInContent = coverRepeatsEarly(source, chapterCovers[post.id]);
+// Resolve old scene bookmarks only against parts included in this build.
+const movedScenes: Record<string, string> = {};
+if (post.id === '22-avventura' || post.id === '22-avventura-parte-2') {
+	const localSlugs = new Set(headings.map(({ slug }) => slug));
+	const siblings = await getCollection('blog', ({ id }) =>
+		id !== post.id && /^22-avventura(?:-parte-\d+)?$/.test(id));
+	for (const part of siblings) {
+		for (const { depth, slug } of (await render(part)).headings) {
+			if (depth > 1 && !localSlugs.has(slug)) movedScenes[slug] = `../${part.id}/`;
+		}
+	}
+}
 ---
 
-<BlogPost {...post.data} description={seoDescription} postId={post.id} headings={headings} readingMinutes={readingMinutes}>
+<BlogPost {...post.data} description={seoDescription} postId={post.id} headings={headings} readingMinutes={readingMinutes} sessionDate={sessionDate} hideCoverInContent={hideCoverInContent}>
 	<Content />
+	{Object.keys(movedScenes).length > 0 && <script is:inline define:vars={{ movedScenes }}>
+		const followMovedScene = () => {
+			const hash = location.hash.slice(1);
+			const match = Object.entries(movedScenes).find(([slug]) => slug === hash || encodeURIComponent(slug) === hash);
+			if (match) {
+				location.replace(match[1] + location.hash);
+			}
+		};
+		followMovedScene();
+		window.addEventListener('hashchange', followMovedScene);
+	</script>}
 </BlogPost>

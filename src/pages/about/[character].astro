@@ -1,0 +1,95 @@
+---
+import type { GetStaticPaths } from 'astro';
+import * as aerendir from '../../content/backgrounds/aerendir-frostwood.md';
+import * as evgar from '../../content/backgrounds/evgar-rotlorund.md';
+import * as huldur from '../../content/backgrounds/huldur-winedale.md';
+import * as krjiv from '../../content/backgrounds/krjiv-linxakasendalor.md';
+import * as kyle from '../../content/backgrounds/kyle.md';
+import Layout from '../../layouts/BlogPost.astro';
+
+export const getStaticPaths = (() => {
+	// Same order as the party on the Risolutori page. Defined here because
+	// getStaticPaths runs in isolation and cannot read module-level constants.
+	const backgrounds = [
+		{ character: 'huldur-winedale', name: 'Huldur', portrait: 'huldur', background: huldur },
+		{ character: 'krjiv-linxakasendalor', name: 'Krjiv', portrait: 'krjiv', background: krjiv },
+		{ character: 'aerendir-frostwood', name: 'Aerendir', portrait: 'aerendir', background: aerendir },
+		{ character: 'kyle', name: 'Kyle', portrait: 'kyle', background: kyle },
+		{ character: 'evgar-rotlorund', name: 'Evgar', portrait: 'evgar', background: evgar },
+	];
+	const link = (item?: (typeof backgrounds)[number]) => item && { character: item.character, name: item.name };
+	return backgrounds.map(({ character, name, portrait, background }, index) => ({
+		params: { character },
+		props: { background, name, portrait, prev: link(backgrounds[index - 1]), next: link(backgrounds[index + 1]) },
+	}));
+}) satisfies GetStaticPaths;
+
+const { background: { Content, frontmatter }, name, portrait, prev, next } = Astro.props;
+const { title, description, date, displayDate } = frontmatter;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+---
+
+<Layout title={title} description={description} pubDate={new Date(date)} kicker="Background dei Risolutori">
+	<img
+		class="background-portrait"
+		src={`${base}images/risolutori/${portrait}.webp`}
+		alt={`Ritratto di ${name}`}
+		width="640"
+		height="800"
+		sizes="(max-width: 720px) 40vw, 14rem"
+		decoding="async"
+	/>
+	<p class="background-date"><time datetime={date}>{displayDate}</time></p>
+	<Content />
+	<nav class="background-nav" aria-label="Altri background">
+		{prev ? <a href={`${base}about/${prev.character}/`}>← {prev.name}</a> : <span></span>}
+		<a href={`${base}about/`}>Tutti i Risolutori</a>
+		{next ? <a href={`${base}about/${next.character}/`}>{next.name} →</a> : <span></span>}
+	</nav>
+	<style>
+		/* Floated so the opening paragraphs wrap around the portrait. */
+		.background-portrait {
+			float: inline-end;
+			width: min(40%, 14rem);
+			height: auto;
+			margin: 0.3rem 0 1rem 1.25rem;
+			aspect-ratio: 4 / 5;
+			object-fit: cover;
+			box-shadow: var(--box-shadow);
+		}
+
+		.background-nav {
+			clear: both;
+		}
+
+		.background-date {
+			color: rgb(var(--gray));
+			font-family: "Atkinson", sans-serif;
+			font-size: 0.9rem;
+			font-weight: 700;
+		}
+
+		.background-nav {
+			display: grid;
+			grid-template-columns: 1fr auto 1fr;
+			align-items: center;
+			gap: 0.5rem;
+			margin-top: 3rem;
+			padding-top: 1.2rem;
+			border-top: 1px solid rgba(var(--border), 0.48);
+			font-family: "Atkinson", sans-serif;
+			font-weight: 700;
+		}
+
+		.background-nav a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 2.75rem;
+			text-decoration: none;
+		}
+
+		.background-nav a:last-child {
+			justify-self: end;
+		}
+	</style>
+</Layout>

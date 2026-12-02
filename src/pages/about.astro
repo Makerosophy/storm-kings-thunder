@@ -8,38 +8,50 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const risolutori = [
 	{
 		name: 'Huldur Winedale',
+		portrait: 'images/risolutori/huldur.webp',
 		role: 'Chierico nano di Citadel Adbar',
 		copy: 'Memoria, fede e disciplina militare danno al gruppo una bussola severa nei primi passi della campagna.',
+		background: 'huldur-winedale',
 	},
 	{
 		name: 'Krjiv Linxakasèndalor',
+		portrait: 'images/risolutori/krjiv.webp',
 		role: 'Dragonide di Tymanther',
 		copy: 'Porta nel viaggio il peso della parola data, del retaggio draconico e di una diffidenza difficile da spegnere.',
+		background: 'krjiv-linxakasendalor',
 	},
 	{
 		name: 'Aerendir Frostwood',
+		portrait: 'images/risolutori/aerendir.webp',
 		role: 'Eladrin legato all’Enclave di Smeraldo',
 		copy: 'Un vincolo magico e una perdita antica lo riportano nel mondo quando l’equilibrio tra draghi e giganti si incrina.',
+		background: 'aerendir-frostwood',
 	},
 	{
-		name: 'Kyle Greenwich',
+		name: 'Kyle Greenwind',
+		portrait: 'images/risolutori/kyle.webp',
 		role: 'Paladino degli Antichi',
 		copy: 'Protegge ciò che diffonde vita e bellezza, anche quando il Nord costringe il suo giuramento a misurarsi con presagi più grandi.',
+		background: 'kyle',
 	},
 	{
 		name: 'Dew',
+		portrait: 'images/risolutori/dew.webp',
 		role: 'Monaco genasi dell’acqua',
 		copy: 'Entra nella storia da Gauntlgrym, con legami personali, istinto protettivo e una corrente ostinata contro il disastro.',
 	},
 	{
 		name: 'Traumer',
+		portrait: 'images/risolutori/traumer.webp',
 		role: 'Druido del Circolo dei Sogni',
 		copy: 'Le sue visioni aprono finestre su minacce che il gruppo non può più ignorare, tra Feywild, Shadowfell e demoni.',
 	},
 	{
 		name: 'Evgar Rotlorund',
+		portrait: 'images/risolutori/evgar.webp',
 		role: 'Guerriero delle terre del Nord',
 		copy: 'Attraversa una parte della campagna come presenza ruvida, concreta, legata alla durezza della frontiera.',
+		background: 'evgar-rotlorund',
 	},
 ];
 ---
@@ -48,12 +60,13 @@ const risolutori = [
 	title="Risolutori"
 	description="Il gruppo protagonista del diario di campagna di Storm King's Thunder"
 	heroImages={[AboutHeroImage, AboutHeroImage2]}
+	kicker="La compagnia"
 >
 	<section class="about-intro">
 		<p>
 			Questo sito raccoglie il diario illustrato della nostra campagna di
 			<strong>Storm King's Thunder</strong>: una cronaca di gioco riscritta per essere letta
-			come una storia seriale, capitolo dopo capitolo.
+			come una storia seriale, un’avventura dopo l’altra.
 		</p>
 		<p>
 			I Risolutori non nascono come compagnia compatta. Si incontrano per necessità, visioni,
@@ -73,9 +86,26 @@ const risolutori = [
 		<div class="party-grid">
 			{risolutori.map((personaggio) => (
 				<article class="party-card">
-					<h3>{personaggio.name}</h3>
-					<p class="party-role">{personaggio.role}</p>
+					<img
+						class="party-portrait"
+						src={`${base}${personaggio.portrait}`}
+						alt={`Ritratto di ${personaggio.name}`}
+						width="640"
+						height="800"
+						sizes="(max-width: 720px) 7rem, 9rem"
+						loading="lazy"
+						decoding="async"
+					/>
+					<div class="party-card__body">
+						<h3>{personaggio.name}</h3>
+						<p class="party-role">{personaggio.role}</p>
 					<p>{personaggio.copy}</p>
+					{personaggio.background && (
+						<a class="party-background" href={`${base}about/${personaggio.background}/`} aria-label={`Leggi il background di ${personaggio.name}`}>
+							Leggi il background →
+						</a>
+					)}
+					</div>
 				</article>
 			))}
 		</div>
@@ -86,7 +116,7 @@ const risolutori = [
 		<h2 id="reading-note">Come seguire il diario</h2>
 		<p>
 			Ogni avventura è divisa in scene navigabili. L’indice permette di cercare luoghi,
-			personaggi e momenti chiave; i capitoli includono tempo di lettura, progressione e
+			personaggi e momenti chiave; ogni avventura include tempo di lettura, progressione e
 			collegamenti avanti e indietro nella campagna.
 		</p>
 		<p>
@@ -122,29 +152,70 @@ const risolutori = [
 
 		.party-grid {
 			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0.9rem;
 		}
 
 		.party-card {
-			padding: 1rem;
+			display: grid;
+			grid-template-columns: 9rem minmax(0, 1fr);
+			gap: 1rem;
+			padding: 0.8rem;
 			border: 1px solid rgba(var(--border), 0.42);
 			border-radius: var(--radius-sm);
 			background: rgba(var(--storm-ivory-rgb), 0.68);
 		}
 
+		.party-portrait {
+			align-self: start;
+			margin: 0;
+			box-shadow: none;
+			width: 100%;
+			height: auto;
+			aspect-ratio: 4 / 5;
+			object-fit: cover;
+			object-position: top;
+			border-radius: calc(var(--radius-sm) - 2px);
+			background: var(--midnight-raised);
+		}
+
+		.party-card__body {
+			display: flex;
+			flex-direction: column;
+			padding-block: 0.3rem;
+		}
+
 		.party-card h3 {
-			margin-bottom: 0.35rem;
+			margin-bottom: 0.15rem;
+			font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.55rem);
 		}
 
 		.party-card p {
 			margin-bottom: 0;
+			font-size: 0.98rem;
+			line-height: 1.6;
 		}
 
 		.party-role {
-			margin-bottom: 0.65rem !important;
+			margin-bottom: 0.6rem !important;
 			color: var(--accent-dark);
+			font-size: 0.92rem;
 			font-weight: 700;
+			line-height: 1.35;
+		}
+
+		.party-background {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.3rem;
+			min-height: 2.75rem;
+			margin-top: auto;
+			padding-top: 0.5rem;
+			font-weight: 700;
+			text-decoration: none;
+		}
+
+		.party-background:hover {
+			text-decoration: underline;
 		}
 
 		.about-note {
@@ -163,9 +234,11 @@ const risolutori = [
 				display: grid;
 			}
 
-			.party-grid {
-				grid-template-columns: 1fr;
+			.party-card {
+				grid-template-columns: 7rem minmax(0, 1fr);
+				gap: 0.85rem;
 			}
+
 		}
 	</style>
 </Layout>

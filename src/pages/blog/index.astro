@@ -7,6 +7,7 @@ import { adventureTitles } from '../../utils/adventure-titles';
 import { createNameIndex, sectionsAligned, splitSections } from '../../utils/archive-index';
 import { chapterCovers } from '../../utils/chapter-covers';
 import { orderedAdventures } from '../../utils/adventure-order';
+import { groupByChapter } from '../../utils/chapters';
 
 const pageDescription = 'Indice ricercabile delle avventure di Storm King\'s Thunder: cerca per avventura, capitolo della campagna, scena, personaggi e luoghi del diario dei Risolutori.';
 const rawPosts = orderedAdventures(await getCollection('blog'));
@@ -50,6 +51,7 @@ const posts = await Promise.all(
 const totalChapters = new Set(posts.map(({ chapterNumber }) => chapterNumber).filter((n) => n !== null)).size;
 const totalSections = posts.reduce((total, post) => total + post.sections.length, 0);
 const latestPost = rawPosts.at(-1);
+const chapterGroups = groupByChapter(posts, (post) => post.chapter);
 ---
 
 <!doctype html>
@@ -148,14 +150,91 @@ const latestPost = rawPosts.at(-1);
 				font-weight: 700;
 			}
 
+			.archive-summary .archive-stats {
+				padding-inline: 0;
+				border: 0;
+				background: none;
+				color: rgb(var(--gray));
+			}
+
+			.chapter-jump {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin-top: 1rem;
+			}
+
+			.archive-shell:has([data-filtered]) .chapter-jump {
+				display: none;
+			}
+
+			.chapter-jump a {
+				display: inline-flex;
+				align-items: center;
+				min-height: 2.5rem;
+				padding: 0.3rem 0.85rem;
+				border: 1px solid rgba(var(--border), 0.45);
+				border-radius: 999px;
+				color: rgb(var(--gray-dark));
+				font-size: 0.9rem;
+				font-weight: 700;
+				text-decoration: none;
+			}
+
+			.chapter-jump a:hover {
+				border-color: var(--accent);
+				color: var(--accent-dark);
+			}
+
 			.archive-summary a:hover {
 				color: var(--accent-dark);
 				transform: translateY(-1px);
 			}
 
+			.chapter-group {
+				margin-top: 2.2rem;
+				scroll-margin-top: calc(var(--header-height) + 1rem);
+			}
+
+			[data-filtered] .chapter-group {
+				margin-top: 1.2rem;
+			}
+
+			.chapter-group__title {
+				display: grid;
+				gap: 0.15rem;
+				margin: 0 0 0.9rem;
+				font-weight: 400;
+				font-size: clamp(1.6rem, 1.3rem + 1vw, 2.3rem);
+				letter-spacing: -0.02em;
+			}
+
+			.chapter-group__num {
+				color: var(--accent-dark);
+				font-family: "Atkinson", sans-serif;
+				font-size: 0.8rem;
+				font-weight: 700;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+			}
+
+			.chapter-group:target .chapter-group__title {
+				color: var(--accent-dark);
+			}
+
+			.read-state {
+				margin-inline-start: 0.6rem;
+				padding: 0.05rem 0.5rem;
+				border-radius: 999px;
+				background: var(--accent-soft);
+				color: var(--accent-dark);
+				font-size: 0.78rem;
+				font-weight: 700;
+			}
+
 			.toc {
 				list-style: none;
-				margin: 1.8rem 0 0;
+				margin: 0;
 				padding: 0;
 				display: grid;
 				grid-template-columns: minmax(0, 1fr);
@@ -189,7 +268,8 @@ const latestPost = rawPosts.at(-1);
 
 			.toc-post .cover {
 				flex: 0 0 auto;
-				width: clamp(3.15rem, 8vw, 6.5rem);
+				order: -1;
+				width: clamp(5.5rem, 14vw, 9rem);
 				aspect-ratio: 16 / 10;
 				object-fit: cover;
 				border-radius: 0.35rem;
@@ -222,6 +302,16 @@ const latestPost = rawPosts.at(-1);
 				color: var(--gold);
 				font-weight: 700;
 				flex: 0 0 auto;
+			}
+
+			.toc-post .toc-num {
+				display: block;
+				margin-bottom: 0.2rem;
+				color: var(--accent-dark);
+				font-size: 0.78rem;
+				font-weight: 700;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
 			}
 
 			.toc-post .title {
@@ -341,11 +431,11 @@ const latestPost = rawPosts.at(-1);
 				display: none;
 			}
 
-			.toc[data-filtered] .sections {
+			[data-filtered] .sections {
 				margin: 0.5rem 0 0;
 			}
 
-			.toc[data-filtered] .sections li {
+			[data-filtered] .sections li {
 				margin: 0.35rem 0;
 				padding: 0;
 				border: 0;
@@ -366,11 +456,11 @@ const latestPost = rawPosts.at(-1);
 				font-weight: 700;
 			}
 
-			.toc[data-filtered] .sections a::after {
+			[data-filtered] .sections a::after {
 				content: '→' / '';
 			}
 
-			.toc[data-filtered] .sections a:hover {
+			[data-filtered] .sections a:hover {
 				text-decoration: underline;
 			}
 
@@ -408,8 +498,8 @@ const latestPost = rawPosts.at(-1);
 				}
 
 				.archive-summary {
-					display: grid;
-					grid-template-columns: minmax(0, 1fr) auto;
+					justify-content: space-between;
+					align-items: center;
 				}
 
 				.archive-summary span,
@@ -443,46 +533,75 @@ const latestPost = rawPosts.at(-1);
 						<input id="archive-search" type="search" placeholder="Es. avventura 6, capitolo 2, Velrosa" autocomplete="off" data-archive-search />
 					</div>
 					<div class="archive-summary">
-						<span>{totalPosts} avventure · {totalChapters} capitoli · {totalSections} scene in archivio</span>
+						<span class="archive-stats">{totalPosts} avventure · {totalChapters} capitoli · {totalSections} scene</span>
 						{latestPost && <a href={`${base}blog/${latestPost.id}/`}>Ultima avventura</a>}
 					</div>
 				</div>
-				<p class="filter-count" data-archive-count role="status"></p>
-				<ol class="toc" data-archive-list>
-					{posts.map(({ entry, sections, entryNames, title, chapter, chapterNumber }) => (
-						<li data-archive-item data-number={parseInt(entry.id)} data-chapter={chapterNumber ?? ''} data-names={entryNames.join(' ')} data-search={`${parseInt(entry.id)} ${entry.data.title} ${title} ${(chapter ?? '').replace(/^Capitolo\s+\d+\s*[–-]?\s*/i, '')}`}>
-							<a class="toc-post" href={`${base}blog/${entry.id}/`}>
-								<span class="num"><span class="num-label">Avv.</span><span class="num-text">{String(parseInt(entry.id)).padStart(2, '0')}</span></span>
-								<span class="entry">
-									<span class="title">{title}</span>
-									{chapter && chapter !== title && <span class="count">{chapter}</span>}
-									<span class="count">{sections.length} {sections.length === 1 ? 'scena' : 'scene'}</span>
-								</span>
-								{chapterCovers[entry.id] && <img class="cover" src={`${base}images/sessions/${chapterCovers[entry.id]}`} alt="" loading="lazy" decoding="async" />}
-							</a>
-							<span class="scene-hint entry-hint" hidden data-entry-hint></span>
-							{sections.length > 0 && (
-								<details class="sections-details">
-									<summary>Indice delle scene</summary>
-									<ul class="sections">
-										{sections.map(({ depth, slug, text, names, isChapter }) => (
-											<li class={`depth-${depth}${isChapter ? ' chapter-title' : ''}`} data-archive-scene data-names={names.join(' ')}>
-												<a href={`${base}blog/${entry.id}/#${slug}`}>{text}</a>
-												<span class="scene-hint" hidden data-scene-hint></span>
-											</li>
-										))}
-									</ul>
-								</details>
-							)}
-						</li>
+				<nav class="chapter-jump" aria-label="Vai al capitolo">
+					{chapterGroups.map(({ chapter }) => chapter && (
+						<a href={`#capitolo-${chapter.number}`} title={chapter.title}>Cap. {chapter.number}</a>
 					))}
-				</ol>
+				</nav>
+				<p class="filter-count" data-archive-count role="status"></p>
+				<div class="toc-groups" data-archive-list>
+					{chapterGroups.map(({ chapter, items }) => (
+						<section class="chapter-group" id={chapter ? `capitolo-${chapter.number}` : undefined} aria-labelledby={chapter ? `capitolo-${chapter.number}-titolo` : undefined} data-chapter-group>
+							{chapter && (
+								<h2 class="chapter-group__title" id={`capitolo-${chapter.number}-titolo`}>
+									<span class="chapter-group__num">Capitolo {chapter.number}</span>
+									{chapter.title}
+								</h2>
+							)}
+							<ol class="toc">
+							{items.map(({ entry, sections, entryNames, title, chapter, chapterNumber }) => (
+								<li data-archive-item data-id={entry.id} data-number={parseInt(entry.id)} data-chapter={chapterNumber ?? ''} data-names={entryNames.join(' ')} data-search={`${parseInt(entry.id)} ${entry.data.title} ${title} ${(chapter ?? '').replace(/^Capitolo\s+\d+\s*[–-]?\s*/i, '')}`}>
+									<a class="toc-post" href={`${base}blog/${entry.id}/`}>
+										<span class="entry">
+											<span class="toc-num">Avventura {parseInt(entry.id)}</span>
+											<span class="title">{title}</span>
+											<span class="count">{sections.length} {sections.length === 1 ? 'scena' : 'scene'}<span class="read-state" hidden data-read-state></span></span>
+										</span>
+										{chapterCovers[entry.id] && <img class="cover" src={`${base}images/sessions/${chapterCovers[entry.id]}`} alt="" sizes="9rem" loading="lazy" decoding="async" />}
+									</a>
+									<span class="scene-hint entry-hint" hidden data-entry-hint></span>
+									{sections.length > 0 && (
+										<details class="sections-details">
+											<summary>Indice delle scene</summary>
+											<ul class="sections">
+												{sections.map(({ depth, slug, text, names, isChapter }) => (
+													<li class={`depth-${depth}${isChapter ? ' chapter-title' : ''}`} data-archive-scene data-names={names.join(' ')}>
+														<a href={`${base}blog/${entry.id}/#${slug}`}>{text}</a>
+														<span class="scene-hint" hidden data-scene-hint></span>
+													</li>
+												))}
+											</ul>
+										</details>
+									)}
+								</li>
+							))}
+							</ol>
+						</section>
+					))}
+				</div>
 				<p class="empty-state" hidden data-archive-empty>Nessuna avventura trovata. La ricerca copre numero di avventura, capitolo, titoli delle scene e nomi propri citati nel testo.</p>
 			</section>
 		</main>
 		<Footer />
 		<script>
 			import { createTarget, hintText, searchArchive } from '../../utils/archive-search';
+			import { loadState } from '../../utils/reading-state';
+
+			// Read and in-progress marks come from the reader's own browser.
+			const { position, read } = loadState(window.localStorage);
+			document.querySelectorAll<HTMLElement>('[data-archive-item]').forEach((item) => {
+				const badge = item.querySelector<HTMLElement>('[data-read-state]');
+				const id = item.dataset.id ?? '';
+				if (!badge) return;
+				if (position?.id === id && !read.includes(id)) badge.textContent = 'In lettura';
+				else if (read.includes(id)) badge.textContent = '✓ Letta';
+				else return;
+				badge.hidden = false;
+			});
 
 			const search = document.querySelector('[data-archive-search]');
 			const list = document.querySelector('[data-archive-list]');
@@ -510,6 +629,7 @@ const latestPost = rawPosts.at(-1);
 					};
 				});
 				const entries = items.map(({ data }) => data);
+				const groups = Array.from(list.querySelectorAll<HTMLElement>('[data-chapter-group]'));
 				const setHint = (hint: HTMLElement | null, names: string[]) => {
 					if (!hint) return;
 					hint.hidden = names.length === 0;
@@ -536,6 +656,9 @@ const latestPost = rawPosts.at(-1);
 						summary.hidden = filtering && !browseScenes;
 						if (filtering) details.open = result.scenesOpen;
 						else if (wasFiltering) details.open = entry.wasOpen;
+					});
+					groups.forEach((group) => {
+						group.hidden = !group.querySelector('[data-archive-item]:not([hidden])');
 					});
 					count.textContent = countText;
 					empty.hidden = adventures > 0;

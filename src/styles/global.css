@@ -50,6 +50,11 @@
 	box-sizing: border-box;
 }
 
+/* Elements hidden with the attribute stay hidden even when a class sets `display`. */
+[hidden] {
+	display: none !important;
+}
+
 html {
 	scroll-behavior: smooth;
 	-webkit-text-size-adjust: 100%;
@@ -383,7 +388,7 @@ code,
 
 @media (max-width: 720px) {
 	:root {
-		--header-height: 132px;
+		--header-height: 76px;
 	}
 
 	body {

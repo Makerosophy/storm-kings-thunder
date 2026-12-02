@@ -47,8 +47,8 @@ const sitemapURL = hasSite ? new URL(`${base}sitemap-index.xml`, Astro.site) : n
 <meta name="generator" content={Astro.generator} />
 
 <!-- Font preloads -->
-<link rel="preload" href={`${base}fonts/atkinson-regular.woff`} as="font" type="font/woff" crossorigin />
-<link rel="preload" href={`${base}fonts/atkinson-bold.woff`} as="font" type="font/woff" crossorigin />
+<link rel="preload" href={`${base}fonts/atkinson-regular.woff2`} as="font" type="font/woff2" crossorigin />
+<link rel="preload" href={`${base}fonts/atkinson-bold.woff2`} as="font" type="font/woff2" crossorigin />
 
 <!-- Canonical URL -->
 {canonicalURL && <link rel="canonical" href={canonicalURL} />}

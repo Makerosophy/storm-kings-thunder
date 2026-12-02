@@ -51,8 +51,8 @@ si applica nei workflow GitHub Pages prima dell'upload.
 npm test
 ```
 
-Richiede Node 22.18 o successivo, che esegue direttamente i file TypeScript.
-Il workflow GitHub Pages usa Node 22 ed esegue i test prima della build:
+Richiede Node 22.23.4 o successivo (consigliato Node 26 LTS), che esegue direttamente i file TypeScript.
+Il workflow GitHub Pages usa la versione di Node indicata in `.node-version` ed esegue test e controllo dei tipi (`npm run check`) prima della build:
 se un test fallisce, il sito non viene pubblicato.
 I test in `tests/` coprono la ricerca dell'archivio (`src/utils/archive-search.ts`)
 e l'indice dei nomi citati (`src/utils/archive-index.ts`), compresa l'esclusione

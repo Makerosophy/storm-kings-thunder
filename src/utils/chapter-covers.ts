@@ -22,4 +22,6 @@ export const chapterCovers: Partial<Record<string, string>> = {
 	'20-avventura': '020/02b_Duello_sopra_Tilverton.webp',
 	'21-avventura': '021/04_ingresso-maelstrom.webp',
 	'22-avventura': '022/03-concilio-draghi.webp',
+	'22-avventura-parte-2': '022/13-gauntlgrym.webp',
+	'22-avventura-parte-3': '022/10-cornelius.webp',
 };
